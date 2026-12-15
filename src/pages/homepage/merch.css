@@ -7,23 +7,14 @@
 }
 .merch-carousel {
     position: relative;
+    padding: 0 14px 14px;
 }
-.merch-carousel-arrow {
-    position: absolute;
-    top: 40%;
-    z-index: 1;
-    width: 32px;
-    height: 40px;
-    font-size: 24px;
-    line-height: 1;
-    color: #65365b;
-    background: #f4eaf2;
-    border: 1px solid #cabec1;
-    cursor: pointer;
+.merch-carousel .merch-grid {
+    padding: 14px 0;
 }
-.merch-carousel-arrow:disabled {
-    opacity: .4;
-    cursor: default;
+.merch-controls {
+    padding: 0 0 14px;
+    gap: 10px;
 }
 .product-open {
     display: block;
@@ -48,6 +39,22 @@
     border: 1px dashed #cabec1;
     font-size: 13px;
 }
+.merch-shop-status:empty {
+    display: none;
+}
+.shopify-product-link {
+    display: inline-block;
+    padding: 9px 13px;
+    color: #fff;
+    background: #67385e;
+    border: 1px solid #3b2537;
+    font-weight: bold;
+    text-decoration: none;
+}
+.shopify-product-link:hover,
+.shopify-product-link:focus-visible {
+    background: #332431;
+}
 .product {
     min-width:0
 }
@@ -58,6 +65,42 @@
     display: block;
     background: #1b1023;
     border:1px solid #ac91bd
+}
+.product-image-wrap {
+    position: relative;
+    display: block;
+}
+.product-stock-badge {
+    display: inline-block;
+    padding: 5px 9px;
+    color: #fff;
+    background: #512d49;
+    font-size: 12px;
+    font-weight: bold;
+}
+.product-image-wrap .product-stock-badge {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+}
+.product-image-wrap .sold-out-badge {
+    background: #512d49;
+}
+.product-image-wrap:not(:has(img)) {
+    aspect-ratio: 1;
+    background: #f2eee9;
+    border: 1px solid #cabec1;
+}
+.merch-stock-message {
+    padding: 10px 12px;
+    color: #512d49;
+    background: #f6f0f4;
+    border-left: 4px solid #a76738;
+    font-weight: bold;
+}
+.merch-stock-message.sold-out {
+    background: #f2e8ed;
+    border-left-color: #512d49;
 }
 .product h3 {
     font-size: 14px;
@@ -95,9 +138,9 @@
     }
 }
 @media (max-width: 390px) {
-    .merch-grid {
+    .merch-carousel .merch-grid {
         gap: 8px;
-        padding: 9px
+        padding: 14px 0;
     }
 }
 .merch-grid {

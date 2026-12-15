@@ -223,7 +223,9 @@ function closeModal() {
 	modal.classList.remove('photo-modal');
 	returnFocus?.focus()
 }
-document.querySelectorAll('[data-modal]').forEach(button => button.addEventListener('click', () => {
+document.addEventListener('click', event => {
+	const button = event.target.closest('[data-modal]');
+	if (!button) return;
 	returnFocus = button;
 	document.getElementById('modal-title').textContent = button.dataset.title;
 	content.replaceChildren();
@@ -241,29 +243,47 @@ document.querySelectorAll('[data-modal]').forEach(button => button.addEventListe
 		frame.allow = 'accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share';
 		frame.allowFullscreen = true;
 		content.append(frame);
-	} else if (button.dataset.image) {
-		const img = document.createElement('img');
-		img.src = button.dataset.image;
-		img.alt = button.dataset.title + ' artwork';
-		content.append(img);
-		const detail = document.createElement('p');
-		detail.className = 'merch-detail';
-		detail.textContent = button.dataset.detail || '';
-		content.append(detail);
+	} else if (button.dataset.modal === 'merch') {
+		if (button.dataset.image) {
+			const img = document.createElement('img');
+			img.src = button.dataset.image;
+			img.alt = button.dataset.imageAlt || button.dataset.title + ' artwork';
+			content.append(img);
+		}
+		if (button.dataset.detail) {
+			const detail = document.createElement('p');
+			detail.className = 'merch-detail';
+			detail.textContent = button.dataset.detail;
+			content.append(detail);
+		}
+		if (button.dataset.soldOut === 'true' || button.dataset.lowStockMessage) {
+			const stockNote = document.createElement('p');
+			stockNote.className = `merch-stock-message${button.dataset.soldOut === 'true' ? ' sold-out' : ''}`;
+			stockNote.textContent = button.dataset.soldOut === 'true' ? 'Sold out' : button.dataset.lowStockMessage;
+			content.append(stockNote);
+		}
 		const buyButton = document.createElement('div');
 		buyButton.className = 'shopify-buy-button';
 		buyButton.dataset.shopifyProduct = button.dataset.shopifyProduct || '';
 		if (!buyButton.dataset.shopifyProduct) {
-			const note = document.createElement('p');
-			note.className = 'shopify-placeholder';
-			note.textContent = 'Merch store coming soon.';
-			buyButton.append(note);
+			if (button.dataset.productUrl) {
+				const shopLink = document.createElement('a');
+				shopLink.className = 'shopify-product-link';
+				shopLink.href = button.dataset.productUrl;
+				shopLink.textContent = 'Shop this item on Shopify »';
+				buyButton.append(shopLink);
+			} else {
+				const note = document.createElement('p');
+				note.className = 'shopify-placeholder';
+				note.textContent = 'This item is not available in the Shopify catalog yet.';
+				buyButton.append(note);
+			}
 		}
 		content.append(buyButton)
 	}
 	modal.classList.add('open');
 	document.getElementById('modal-close').focus()
-}));
+});
 document.getElementById('modal-close').onclick = closeModal;
 modal.addEventListener('click', e => {
 	if (e.target === modal)
@@ -303,18 +323,167 @@ document.querySelectorAll('[data-merch-carousel]').forEach(carousel => {
 	const track = carousel.querySelector('[data-merch-track]');
 	const previous = carousel.querySelector('[data-merch-previous]');
 	const next = carousel.querySelector('[data-merch-next]');
-	if (!track || !previous || !next) return;
+	const controls = carousel.querySelector('[data-merch-controls]');
+	const count = carousel.querySelector('[data-merch-count]');
+	if (!track || !previous || !next || !controls || !count) return;
+	let pageSize = 1;
+	let currentPage = 0;
 	const update = () => {
-		const end = track.scrollWidth - track.clientWidth - 2;
-		previous.disabled = track.scrollLeft <= 2;
-		next.disabled = track.scrollLeft >= end;
+		const firstItem = track.firstElementChild;
+		const itemWidth = firstItem?.getBoundingClientRect().width || 0;
+		const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+		const step = itemWidth + gap;
+		pageSize = step ? Math.max(1, Math.round((track.clientWidth + gap) / step)) : 1;
+		const total = track.children.length;
+		const pageCount = Math.ceil(total / pageSize);
+		const firstVisible = step ? Math.max(0, Math.round(track.scrollLeft / step)) : 0;
+		currentPage = Math.min(pageCount - 1, Math.floor(firstVisible / pageSize));
+		controls.hidden = !carousel.classList.contains('has-overflow') || pageCount <= 1;
+		previous.disabled = currentPage <= 0;
+		next.disabled = currentPage >= pageCount - 1;
+		count.textContent = total
+			? `${firstVisible + 1}–${Math.min(firstVisible + pageSize, total)} of ${total}`
+			: '';
 	};
-	previous.addEventListener('click', () => track.scrollBy({ left: -track.clientWidth, behavior: 'smooth' }));
-	next.addEventListener('click', () => track.scrollBy({ left: track.clientWidth, behavior: 'smooth' }));
+	previous.addEventListener('click', () => track.scrollTo({ left: Math.max(0, currentPage - 1) * pageSize * (track.firstElementChild?.getBoundingClientRect().width + (parseFloat(getComputedStyle(track).columnGap) || 0)), behavior: 'smooth' }));
+	next.addEventListener('click', () => track.scrollTo({ left: (currentPage + 1) * pageSize * (track.firstElementChild?.getBoundingClientRect().width + (parseFloat(getComputedStyle(track).columnGap) || 0)), behavior: 'smooth' }));
 	track.addEventListener('scroll', update, { passive: true });
 	window.addEventListener('resize', update);
 	update();
+	carousel.shopifyCarouselUpdate = update;
 });
+
+const merchCarousel = document.querySelector('[data-merch-carousel]');
+if (merchCarousel) {
+	const track = merchCarousel.querySelector('[data-merch-track]');
+	const status = document.querySelector('[data-merch-status]');
+	const shopUrl = new URL('/', merchCarousel.dataset.shopifyEndpoint).origin;
+	const storefrontToken = merchCarousel.dataset.shopifyPublicToken;
+	const limitedStockThreshold = 5;
+	const inventoryFields = storefrontToken ? `
+			variants(first: 100) {
+				nodes {
+					availableForSale
+					quantityAvailable
+					selectedOptions { name value }
+				}
+			}` : '';
+	const query = `query MerchProducts($after: String) {
+		products(first: 50, after: $after) {
+			nodes {
+				id
+				title
+				handle
+				availableForSale
+				featuredImage {
+					url
+					altText
+				}
+				${inventoryFields}
+			}
+			pageInfo {
+				hasNextPage
+				endCursor
+			}
+		}
+	}`;
+	async function loadShopifyProducts() {
+		const products = [];
+		let after = null;
+		let hasNextPage = true;
+		while (hasNextPage) {
+			const response = await fetch(merchCarousel.dataset.shopifyEndpoint, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					...(storefrontToken ? { 'X-Shopify-Storefront-Access-Token': storefrontToken } : {})
+				},
+				body: JSON.stringify({ query, variables: { after } })
+			});
+			const result = await response.json();
+			const connection = result.data?.products;
+			if (!response.ok || result.errors || !Array.isArray(connection?.nodes)) {
+				throw new Error('Unable to load Shopify products');
+			}
+			products.push(...connection.nodes);
+			hasNextPage = Boolean(connection.pageInfo?.hasNextPage);
+			const nextCursor = connection.pageInfo?.endCursor;
+			if (hasNextPage && (!nextCursor || nextCursor === after)) {
+				throw new Error('Shopify returned an invalid pagination cursor');
+			}
+			after = nextCursor;
+		}
+		return products;
+	}
+	loadShopifyProducts()
+		.then(products => {
+			if (!products.length) {
+				status.textContent = 'No products are available in the Shopify catalog yet.';
+				track.replaceChildren();
+				merchCarousel.shopifyCarouselUpdate?.();
+				return;
+			}
+			const cards = products.filter(product => product?.handle && product?.title).map(product => {
+				const card = document.createElement('article');
+				const button = document.createElement('button');
+				const image = document.createElement('img');
+				const imageWrap = document.createElement('span');
+				const title = document.createElement('h3');
+				const url = new URL(`/products/${encodeURIComponent(product.handle)}`, shopUrl);
+				const soldOut = product.availableForSale === false;
+				const lowStockVariants = (product.variants?.nodes || []).filter(variant =>
+					variant.availableForSale && Number.isFinite(variant.quantityAvailable) &&
+					variant.quantityAvailable > 0 && variant.quantityAvailable <= limitedStockThreshold
+				);
+				card.className = 'product';
+				imageWrap.className = 'product-image-wrap';
+				button.className = 'product-open';
+				button.type = 'button';
+				button.dataset.modal = 'merch';
+				button.dataset.title = product.title;
+				button.dataset.image = product.featuredImage?.url || '';
+				button.dataset.imageAlt = product.featuredImage?.altText || product.title;
+				button.dataset.detail = '';
+				button.dataset.productUrl = url.href;
+				button.dataset.soldOut = String(soldOut);
+				if (lowStockVariants.length) {
+					button.dataset.lowStockMessage = lowStockVariants.length === 1
+						? `Limited supply: ${lowStockVariants[0].quantityAvailable} left${lowStockVariants[0].selectedOptions?.length ? ` (${lowStockVariants[0].selectedOptions.map(option => option.value).join(' / ')})` : ''}.`
+						: `Limited supply: ${lowStockVariants.map(variant => `${variant.selectedOptions?.map(option => option.value).join(' / ') || 'Option'} (${variant.quantityAvailable} left)`).join(', ')}.`;
+				}
+				button.setAttribute('aria-label', `View ${product.title}`);
+				if (product.featuredImage?.url) {
+					image.src = product.featuredImage.url;
+					image.alt = product.featuredImage.altText || product.title;
+					image.loading = 'lazy';
+					imageWrap.append(image);
+				}
+				if (soldOut) {
+					const badge = document.createElement('span');
+					badge.className = 'product-stock-badge sold-out-badge';
+					badge.textContent = 'Sold out';
+					imageWrap.append(badge);
+				}
+				button.append(imageWrap);
+				title.textContent = product.title;
+				button.append(title);
+				card.append(button);
+				return card;
+			});
+			if (cards.length) {
+				track.replaceChildren(...cards);
+				merchCarousel.classList.toggle('has-overflow', cards.length > 4);
+				track.scrollLeft = 0;
+				status.textContent = '';
+				merchCarousel.shopifyCarouselUpdate?.();
+			} else {
+				throw new Error('Shopify returned no displayable products');
+			}
+		})
+		.catch(() => {
+			status.textContent = 'Shopify products could not load right now. Showing the featured merch instead.';
+		});
+}
 if (document.modelContext?.registerTool) {
 	for (const tool of [{
 		name: 'post_message_board',

@@ -172,9 +172,6 @@ a:hover {
     justify-content: space-between;
     padding: 9px 15px;
 }
-.merch-carousel.has-overflow {
-    padding: 0 42px;
-}
 .merch-carousel.has-overflow .merch-grid {
     display: grid;
     grid-template-columns: none;
@@ -186,12 +183,6 @@ a:hover {
 }
 .merch-carousel.has-overflow .product {
     scroll-snap-align: start;
-}
-.merch-carousel-arrow.previous {
-    left: 8px;
-}
-.merch-carousel-arrow.next {
-    right: 8px;
 }
 .media-tile {
     min-width:0

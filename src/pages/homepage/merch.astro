@@ -12,8 +12,7 @@ import "./merch.css";
 <section class="box merch-box" id="merch">
 	<h2>Merch <em>Shop</em></h2>
 	<div class="section-intro"><p>Shirts and physical releases from the Heartwell collection.</p></div>
-	<div class:list={["merch-carousel", { "has-overflow": products.length > 4 }]} data-merch-carousel>
-		{products.length > 4 && <button class="merch-carousel-arrow previous" type="button" data-merch-previous aria-label="Previous merch items">‹</button>}
+	<div class="merch-carousel" data-merch-carousel data-shopify-endpoint="https://aheartwellending.com/api/2026-04/graphql.json" data-shopify-public-token="">
 		<div class="merch-grid" data-merch-track>
 			{products.map((product) => (
 				<article class="product">
@@ -26,6 +25,11 @@ import "./merch.css";
 				</article>
 			))}
 		</div>
-		{products.length > 4 && <button class="merch-carousel-arrow next" type="button" data-merch-next aria-label="Next merch items">›</button>}
+		<div class="gallery-controls merch-controls" role="group" aria-label="Merch shop navigation" data-merch-controls hidden>
+			<button class="gallery-arrow" type="button" data-merch-previous aria-label="Previous merch items">←</button>
+			<span class="gallery-count" data-merch-count aria-live="polite"></span>
+			<button class="gallery-arrow" type="button" data-merch-next aria-label="Next merch items">→</button>
+		</div>
 	</div>
+	<p class="merch-shop-status" data-merch-status role="status" aria-live="polite">Loading products from Shopify…</p>
 </section>
